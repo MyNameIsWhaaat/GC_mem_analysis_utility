@@ -1,0 +1,56 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: gc_mem_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: gc_mem
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d gc_mem"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  migrator:
+    image: postgres:17-alpine
+    container_name: gc_mem_migrator
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: postgres
+    volumes:
+      - ./migrations:/migrations:ro
+    command: >
+      sh -c "
+      psql -h postgres -U postgres -d gc_mem -f /migrations/001_create_gc_runtime_snapshots.sql
+      "
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gc_mem_api
+    environment:
+      HTTP_ADDR: ":8080"
+      GC_PERCENT: "100"
+      ENABLE_PERSISTENCE: "true"
+      POSTGRES_DSN: "postgres://postgres:postgres@postgres:5432/gc_mem?sslmode=disable"
+      SNAPSHOT_INTERVAL_SEC: "15"
+      SHUTDOWN_TIMEOUT_SEC: "10"
+    ports:
+      - "8080:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
