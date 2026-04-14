@@ -31,6 +31,7 @@ func main() {
 
 	provider := metrics.NewRuntimeStatsProvider()
 	collectUC := usecase.NewCollectStatsUseCase(provider)
+	var listSnapshotsUC *usecase.ListSnapshotsUseCase
 
 	registry := prometheus.NewRegistry()
 	registry.MustRegister(collectors.NewGoCollector())
@@ -38,7 +39,7 @@ func main() {
 	registry.MustRegister(metrics.NewGCCollector(collectUC))
 
 	metricsHandler := promhttp.HandlerFor(registry, promhttp.HandlerOpts{})
-	handler := httpadapter.NewHandler(metricsHandler)
+	handler := httpadapter.NewHandler(metricsHandler, listSnapshotsUC)
 
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
@@ -58,11 +59,15 @@ func main() {
 		defer pool.Close()
 
 		repo := postgres.NewStatsRepository(pool)
+		listSnapshotsUC = usecase.NewListSnapshotsUseCase(repo)
 		persister := usecase.NewSnapshotPersister(collectUC, repo, cfg.SnapshotInterval, logger)
 		go persister.Run(ctx)
 
 		logger.Info("snapshot persistence enabled", "interval", cfg.SnapshotInterval)
 	}
+
+	handler = httpadapter.NewHandler(metricsHandler, listSnapshotsUC)
+	server.Handler = handler
 
 	go func() {
 		logger.Info("server started", "addr", cfg.HTTPAddr)

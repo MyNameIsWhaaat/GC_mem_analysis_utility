@@ -8,4 +8,5 @@ import (
 
 type StatsRepository interface {
 	SaveSnapshot(ctx context.Context, stats domain.GCStats) error
+	ListSnapshots(ctx context.Context, limit int) ([]domain.Snapshot, error)
 }
