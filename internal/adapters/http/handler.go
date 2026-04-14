@@ -13,6 +13,7 @@ import (
 func NewHandler(metricsHandler http.Handler, listSnapshotsUC *usecase.ListSnapshotsUseCase) http.Handler {
 	mux := http.NewServeMux()
 
+	mux.HandleFunc("/", dashboardHandler())
 	mux.Handle("/metrics", metricsHandler)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
